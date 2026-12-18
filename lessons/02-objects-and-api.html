@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2 — Objects and the API</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1f2328; --muted: #5c6370; --accent: #326ce5;
+    --card: #ffffff; --border: #e3e1db; --code-bg: #f3f1ec; --note: #eef4ff; --warn: #fff6e5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181d; --fg: #e4e6eb; --muted: #9aa1ad; --accent: #6d9bff;
+      --card: #1e2128; --border: #2f333c; --code-bg: #23262e; --note: #1c2740; --warn: #332a17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.65 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  header .eyebrow { color: var(--accent); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 2.2rem; line-height: 1.2; margin: .2em 0 .3em; }
+  h2 { font-size: 1.45rem; margin: 2.4em 0 .6em; padding-top: .6em; border-top: 1px solid var(--border); }
+  h3 { font-size: 1.1rem; margin: 1.6em 0 .4em; }
+  p.lead { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
+  a { color: var(--accent); }
+  nav.toc { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 22px; margin: 28px 0; }
+  nav.toc ol { margin: 6px 0; padding-left: 20px; }
+  code { font: 0.88em/1.5 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .cmd { position: relative; margin: 14px 0; }
+  .cmd pre {
+    margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto; font: 14px/1.55 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  .cmd pre code { background: none; padding: 0; font-size: inherit; }
+  .cmd button {
+    position: absolute; top: 8px; right: 8px; font-size: 12px; padding: 3px 9px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted); cursor: pointer; opacity: .8;
+  }
+  .cmd button:hover { opacity: 1; color: var(--fg); }
+  .comment { color: var(--muted); }
+  pre.diagram { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  .callout { border-left: 4px solid var(--accent); background: var(--note); padding: 12px 18px; border-radius: 0 8px 8px 0; margin: 18px 0; }
+  .callout.warn { border-color: #d99a1e; background: var(--warn); }
+  .callout strong:first-child { display: block; margin-bottom: 2px; }
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  td:first-child { white-space: nowrap; }
+  .flashcards { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 24px 16px; }
+  .flashcards ul { padding-left: 20px; }
+  .flashcards li { margin: 3px 0; }
+  .flashcards .h1 { font-weight: 600; }
+  details { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; margin: 10px 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details p { margin: .6em 0 .2em; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="eyebrow">Kubernetes · Lesson 2 of 13</div>
+  <h1>Objects and the API</h1>
+  <p class="lead">Everything in Kubernetes is an object stored behind the API. In this lesson you learn how objects are described (YAML manifests), how they are organized (namespaces, labels) and how to work with them (kubectl), and you'll write your first manifests by hand.</p>
+</header>
+
+<nav class="toc">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#prep">Before you start</a></li>
+    <li><a href="#objects">What is a Kubernetes object?</a></li>
+    <li><a href="#anatomy">Anatomy of a manifest</a></li>
+    <li><a href="#groups">API groups, versions and resources</a></li>
+    <li><a href="#declarative">Imperative vs declarative</a></li>
+    <li><a href="#namespaces">Namespaces</a></li>
+    <li><a href="#labels">Labels and selectors</a></li>
+    <li><a href="#annotations">Annotations</a></li>
+    <li><a href="#owners">Owners and garbage collection</a></li>
+    <li><a href="#kubectl">kubectl cheat sheet</a></li>
+    <li><a href="#flashcards">Flashcards to write</a></li>
+    <li><a href="#check">Check your understanding</a></li>
+  </ol>
+</nav>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="prep">1. Before you start</h2>
+
+<p>Start the dev shell and check that the cluster from lesson 1 is still running. If it isn't, create it again.</p>
+
+<div class="cmd"><pre><code>cd ~/workspace/learning-kubernetes
+nix develop
+kubectl get nodes || kind create cluster --config lab/kind-cluster.yaml
+mkdir -p lab/02</code></pre></div>
+
+<p>In this lesson you'll write YAML files into <code>lab/02/</code>, so keep an editor open next to the terminal.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="objects">2. What is a Kubernetes object?</h2>
+
+<p>An <strong>object</strong> is a persistent record stored in etcd through the API server, describing one thing in the cluster: a Pod, a Deployment, a Node, a Namespace, a Service…</p>
+
+<div class="callout">
+  <strong>An object is a "record of intent"</strong>
+  When you create an object you're telling the cluster "I want this to exist." Controllers then work to make the real world match it. That's the reconciliation loop from lesson 1. Most objects are just data until some controller (or the kubelet) acts on them.
+</div>
+
+<p>Every type of object is called a <strong>kind</strong> (<code>Pod</code>, <code>Deployment</code>…). List all the types your cluster knows:</p>
+
+<div class="cmd"><pre><code>kubectl api-resources</code></pre></div>
+
+<p>Columns to notice:</p>
+<ul>
+  <li><strong>NAME</strong>: the <em>resource</em>, the lowercase plural used in URLs and kubectl (<code>pods</code>, <code>deployments</code>).</li>
+  <li><strong>SHORTNAMES</strong>: aliases (<code>po</code>, <code>deploy</code>, <code>ns</code>, <code>svc</code>). <code>kubectl get po</code> works.</li>
+  <li><strong>APIVERSION</strong>: the API group and version (next sections).</li>
+  <li><strong>NAMESPACED</strong>: whether objects of this kind live inside a namespace (section 6).</li>
+  <li><strong>KIND</strong>: the type name used in YAML (<code>Pod</code>, <code>Deployment</code>).</li>
+</ul>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="anatomy">3. Anatomy of a manifest</h2>
+
+<p>A <strong>manifest</strong> is a file (YAML or JSON) describing one or more objects. Create <code>lab/02/hello-pod.yaml</code> with this content. Type it yourself rather than copying: indentation matters in YAML, and it's good practice.</p>
+
+<div class="cmd"><pre><code>apiVersion: v1
+kind: Pod
+metadata:
+  name: hello
+  labels:
+    app: hello
+    env: dev
+  annotations:
+    owner: "your-name"
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+      ports:
+        - containerPort: 80</code></pre></div>
+
+<p>Every object has the same top-level structure:</p>
+
+<table>
+  <tr><th>Field</th><th>Meaning</th></tr>
+  <tr><td><code>apiVersion</code></td><td>Which API group and version this kind belongs to (<code>v1</code>, <code>apps/v1</code>…).</td></tr>
+  <tr><td><code>kind</code></td><td>The type of object.</td></tr>
+  <tr><td><code>metadata</code></td><td>Identity and organization: <code>name</code>, <code>namespace</code>, <code>labels</code>, <code>annotations</code>, plus fields the system fills in (<code>uid</code>, <code>creationTimestamp</code>, <code>resourceVersion</code>, <code>ownerReferences</code>…).</td></tr>
+  <tr><td><code>spec</code></td><td>The <strong>desired state</strong>. Written by <em>you</em>. Its structure is different for every kind.</td></tr>
+  <tr><td><code>status</code></td><td>The <strong>actual state</strong>. Written by <em>the system</em> (controllers, kubelet). You never write it in a manifest.</td></tr>
+</table>
+
+<p><code>spec</code> vs <code>status</code> is the reconciliation loop written as data: controllers keep working to make <code>status</code> match <code>spec</code>.</p>
+
+<p>Create the Pod and look at what the cluster stored:</p>
+
+<div class="cmd"><pre><code>kubectl apply -f lab/02/hello-pod.yaml
+kubectl get pod hello -o yaml</code></pre></div>
+
+<p>Compare the output with your file. The API server and the system added a lot: <code>uid</code>, <code>resourceVersion</code>, default values in <code>spec</code> (<code>restartPolicy</code>, <code>dnsPolicy</code>, <code>nodeName</code>…), and a whole <code>status</code> section written by the kubelet.</p>
+
+<p>You don't have to remember every field. <code>kubectl explain</code> is built-in documentation, read from the API server itself:</p>
+
+<div class="cmd"><pre><code>kubectl explain pod
+kubectl explain pod.spec.containers
+kubectl explain pod.spec.containers.ports
+kubectl explain deployment.spec --recursive | less</code></pre></div>
+
+<div class="callout">
+  <strong>Read a single field with jsonpath</strong>
+  <code>kubectl get pod hello -o jsonpath='{.status.podIP}{"\n"}'</code> prints just the Pod's IP. Try <code>{.spec.nodeName}</code> and <code>{.metadata.uid}</code> too.
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="groups">4. API groups, versions and resources</h2>
+
+<p>The Kubernetes API is split into <strong>groups</strong>, and each group has <strong>versions</strong>. <code>apiVersion</code> is <code>group/version</code>:</p>
+
+<table>
+  <tr><th>apiVersion</th><th>Group</th><th>Some kinds</th></tr>
+  <tr><td><code>v1</code></td><td><em>core</em> (the original group, no name)</td><td>Pod, Service, ConfigMap, Secret, Namespace, Node</td></tr>
+  <tr><td><code>apps/v1</code></td><td>apps</td><td>Deployment, ReplicaSet, StatefulSet, DaemonSet</td></tr>
+  <tr><td><code>batch/v1</code></td><td>batch</td><td>Job, CronJob</td></tr>
+  <tr><td><code>networking.k8s.io/v1</code></td><td>networking.k8s.io</td><td>Ingress, NetworkPolicy</td></tr>
+  <tr><td><code>rbac.authorization.k8s.io/v1</code></td><td>rbac.authorization.k8s.io</td><td>Role, RoleBinding</td></tr>
+</table>
+
+<p><strong>Versions</strong> show how mature an API is: <code>v1alpha1</code> (experimental, off by default, may disappear), <code>v1beta1</code> (well tested, may still change), <code>v1</code> (stable). Old versions are removed over time, which is why old manifests sometimes stop working after an upgrade.</p>
+
+<p>Groups and versions map straight to REST URLs. The core group lives under <code>/api</code>, all other groups under <code>/apis</code>:</p>
+
+<div class="cmd"><pre><code>kubectl api-versions
+kubectl get --raw /api/v1/namespaces/default/pods/hello | head -c 300; echo
+kubectl get --raw /apis/apps/v1/namespaces/kube-system/deployments | head -c 300; echo</code></pre></div>
+
+<pre class="diagram">/api/v1/namespaces/default/pods/hello
+ │   │        │        │      │    └─ object name
+ │   │        │        │      └────── resource (plural, lowercase)
+ │   │        │        └───────────── namespace
+ │   │        └────────────────────── "namespaces" segment (only for namespaced resources)
+ │   └─────────────────────────────── version
+ └─────────────────────────────────── core group → /api ; named groups → /apis/&lt;group&gt;</pre>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="declarative">5. Imperative vs declarative</h2>
+
+<p>There are three ways to manage objects:</p>
+
+<table>
+  <tr><th>Style</th><th>Example</th><th>You say…</th></tr>
+  <tr><td>Imperative commands</td><td><code>kubectl create deployment web --image=nginx</code><br><code>kubectl scale deployment web --replicas=5</code></td><td>"Do this action now." Fast, but leaves no file behind.</td></tr>
+  <tr><td>Imperative object configuration</td><td><code>kubectl create -f web.yaml</code><br><code>kubectl replace -f web.yaml</code></td><td>"Create / replace this object with this file." Fails if it already exists / doesn't exist.</td></tr>
+  <tr><td><strong>Declarative</strong></td><td><code>kubectl apply -f web.yaml</code><br><code>kubectl apply -f lab/02/</code></td><td>"Make the cluster look like these files." Creates or updates as needed, and you can run it again and again with the same result.</td></tr>
+</table>
+
+<p>Declarative is the normal way to work: your YAML files are the source of truth and can live in git. Imperative commands are still useful for quick experiments and for <strong>generating YAML</strong>:</p>
+
+<div class="cmd"><pre><code>kubectl create deployment web --image=nginx:1.27 --replicas=3 --dry-run=client -o yaml &gt; lab/02/web.yaml
+cat lab/02/web.yaml
+kubectl apply -f lab/02/web.yaml</code></pre></div>
+
+<p><code>--dry-run=client -o yaml</code> builds the object without sending it, and prints it. This is the quickest way to get a correct skeleton for a new manifest.</p>
+
+<h3>Experiment: the files are the source of truth</h3>
+
+<ol>
+  <li>Edit <code>lab/02/web.yaml</code> and change <code>replicas: 3</code> to <code>replicas: 5</code>.</li>
+  <li>Preview, then apply:
+<div class="cmd"><pre><code>kubectl diff -f lab/02/web.yaml
+kubectl apply -f lab/02/web.yaml
+kubectl get deployment web</code></pre></div></li>
+  <li>Now change it imperatively, behind the file's back, then apply the file again:
+<div class="cmd"><pre><code>kubectl scale deployment web --replicas=2
+kubectl get deployment web
+kubectl apply -f lab/02/web.yaml
+kubectl get deployment web</code></pre></div></li>
+</ol>
+
+<p>The last <code>apply</code> put it back to 5: the file won. That's why you shouldn't mix both styles on the same object. Manual changes get silently undone by the next <code>apply</code>.</p>
+
+<div class="callout">
+  <strong>How does apply know what to change?</strong>
+  <code>kubectl apply</code> compares three things: your file, the live object, and the <em>last configuration you applied</em>, which it saves in the annotation <code>kubectl.kubernetes.io/last-applied-configuration</code>. That's how it knows a field you <em>removed</em> from the file should be removed from the object too. See it with <code>kubectl get deployment web -o yaml | grep -A2 last-applied</code>.
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="namespaces">6. Namespaces</h2>
+
+<p>A <strong>namespace</strong> is a named partition inside one cluster that groups objects. It gives you:</p>
+<ul>
+  <li><strong>A scope for names:</strong> names must be unique only <em>within</em> a namespace. Two teams can both have a Pod called <code>hello</code>.</li>
+  <li><strong>A unit for policies:</strong> permissions (RBAC, lesson 10), resource quotas (lesson 9) and network policies (lesson 5) can be applied per namespace.</li>
+  <li><strong>A unit for cleanup:</strong> deleting a namespace deletes everything in it.</li>
+</ul>
+
+<div class="callout warn">
+  <strong>A namespace is not a security wall by itself</strong>
+  By default, Pods in different namespaces can talk to each other over the network, and they may share the same nodes. Isolation comes from the policies you attach to namespaces, not from the namespace alone.
+</div>
+
+<p>Every cluster starts with these:</p>
+
+<div class="cmd"><pre><code>kubectl get namespaces</code></pre></div>
+
+<table>
+  <tr><th>Namespace</th><th>Contains</th></tr>
+  <tr><td><code>default</code></td><td>Where your objects go when you don't name a namespace.</td></tr>
+  <tr><td><code>kube-system</code></td><td>The cluster's own components (lesson 1).</td></tr>
+  <tr><td><code>kube-public</code></td><td>Readable by everyone, even unauthenticated users. Holds the <code>cluster-info</code> ConfigMap.</td></tr>
+  <tr><td><code>kube-node-lease</code></td><td>One <em>Lease</em> object per node. The kubelet renews it every few seconds as a heartbeat, so the control plane knows the node is alive.</td></tr>
+</table>
+
+<h3>Namespaced vs cluster-scoped</h3>
+<p>Not everything lives in a namespace. Nodes, Namespaces themselves, PersistentVolumes and ClusterRoles are <strong>cluster-scoped</strong>:</p>
+
+<div class="cmd"><pre><code>kubectl api-resources --namespaced=true  | head -20
+kubectl api-resources --namespaced=false</code></pre></div>
+
+<h3>Hands-on</h3>
+
+<div class="cmd"><pre><code>kubectl create namespace dev
+kubectl apply -f lab/02/hello-pod.yaml -n dev     <span class="comment"># same file, same name, different namespace</span>
+kubectl get pods                                  <span class="comment"># only "default"</span>
+kubectl get pods -n dev
+kubectl get pods -A                               <span class="comment"># all namespaces (--all-namespaces)</span></code></pre></div>
+
+<p>Your manifest has no <code>metadata.namespace</code>, so <code>-n</code> decides. If a manifest <em>does</em> set a namespace, <code>-n</code> with a different value is an error.</p>
+
+<p>Tired of typing <code>-n dev</code>? The default namespace is part of your kubeconfig <em>context</em> (lesson 1):</p>
+
+<div class="cmd"><pre><code>kubectl config set-context --current --namespace=dev
+kubectl get pods                                  <span class="comment"># now shows dev</span>
+kubectl config view --minify | grep namespace
+kubectl config set-context --current --namespace=default</code></pre></div>
+
+<p>Write a namespace as a manifest too. Create <code>lab/02/staging-ns.yaml</code>:</p>
+
+<div class="cmd"><pre><code>apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging</code></pre></div>
+
+<div class="cmd"><pre><code>kubectl apply -f lab/02/staging-ns.yaml
+kubectl delete namespace dev                      <span class="comment"># the hello Pod in dev goes with it</span>
+kubectl get pods -A | grep hello</code></pre></div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="labels">7. Labels and selectors</h2>
+
+<p><strong>Labels</strong> are key/value pairs in <code>metadata.labels</code> that <em>identify</em> and <em>group</em> objects (<code>app: web</code>, <code>env: dev</code>, <code>tier: frontend</code>). They mean nothing to Kubernetes by themselves. They become useful through <strong>selectors</strong>, which pick out every object whose labels match a query.</p>
+
+<p>This is how Kubernetes connects objects that don't refer to each other by name:</p>
+<ul>
+  <li>a Deployment/ReplicaSet finds <em>its</em> Pods by selector;</li>
+  <li>a Service finds the Pods to send traffic to by selector (lesson 5);</li>
+  <li>you find things with <code>kubectl get -l</code>.</li>
+</ul>
+
+<div class="cmd"><pre><code>kubectl get pods --show-labels
+kubectl get pods -L app,env                       <span class="comment"># labels as columns</span></code></pre></div>
+
+<h3>List all Pods of a Deployment</h3>
+<p>This is the question you asked in lesson 1. A Deployment doesn't keep a list of its Pods. It has a <strong>selector</strong>, and its Pods are the ones whose labels match:</p>
+
+<div class="cmd"><pre><code>kubectl get deployment web -o jsonpath='{.spec.selector}{"\n"}'     <span class="comment"># {"matchLabels":{"app":"web"}}</span>
+kubectl get pods -l app=web
+kubectl get pods -l app=web -o name</code></pre></div>
+
+<p>Look at <code>lab/02/web.yaml</code>: the label appears twice, once in <code>spec.selector.matchLabels</code> and once in <code>spec.template.metadata.labels</code> (the labels each new Pod gets). The two must match, or the Deployment is rejected.</p>
+
+<h3>Selector syntax</h3>
+<table>
+  <tr><th>Selector</th><th>Matches</th></tr>
+  <tr><td><code>-l app=web</code></td><td>label <code>app</code> equals <code>web</code></td></tr>
+  <tr><td><code>-l app!=web</code></td><td>not equal (also matches objects with no <code>app</code> label)</td></tr>
+  <tr><td><code>-l 'env in (dev,staging)'</code></td><td>value is one of the set</td></tr>
+  <tr><td><code>-l 'env notin (prod)'</code></td><td>value is not in the set</td></tr>
+  <tr><td><code>-l env</code></td><td>has the key <code>env</code>, any value</td></tr>
+  <tr><td><code>-l '!env'</code></td><td>doesn't have the key <code>env</code></td></tr>
+  <tr><td><code>-l app=web,env=dev</code></td><td>comma = AND (there is no OR)</td></tr>
+</table>
+
+<p>The first two forms are <em>equality-based</em>; the rest are <em>set-based</em>. In YAML, <code>matchLabels</code> holds equality rules and <code>matchExpressions</code> holds set-based ones.</p>
+
+<h3>Experiment: take a Pod away from its Deployment</h3>
+
+<div class="cmd"><pre><code>kubectl get pods -l app=web                       <span class="comment"># 5 pods</span>
+kubectl label pod &lt;one-web-pod&gt; app=debug --overwrite
+kubectl get pods -L app</code></pre></div>
+
+<p>Now there are <strong>6</strong> Pods. When the Pod's label changed, it stopped matching the selector. The ReplicaSet saw only 4 matching Pods, created a new one, and let go of the relabeled one. That Pod keeps running but is no longer managed by anything. You can check with <code>kubectl get pod &lt;name&gt; -o yaml | grep -A5 ownerReferences</code>. This trick is useful for debugging: you take a misbehaving Pod out of service and keep it alive to inspect it.</p>
+
+<div class="cmd"><pre><code>kubectl delete pod -l app=debug</code></pre></div>
+
+<h3>Rules and conventions</h3>
+<ul>
+  <li>Keys can have a prefix: <code>app.kubernetes.io/name</code>. The prefix (a DNS name, up to 253 characters) is optional. The name and the value are up to 63 characters each: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>.</li>
+  <li>The <code>kubernetes.io/</code> and <code>k8s.io/</code> prefixes are reserved for Kubernetes itself (e.g. <code>kubernetes.io/hostname</code> on Nodes: <code>kubectl get nodes --show-labels</code>).</li>
+  <li>There is a set of recommended labels: <code>app.kubernetes.io/name</code>, <code>/instance</code>, <code>/version</code>, <code>/component</code>, <code>/part-of</code>, <code>/managed-by</code>. Tools like Helm set them.</li>
+</ul>
+
+<div class="callout">
+  <strong>Field selectors</strong>
+  Besides labels, you can also filter on a few built-in <em>fields</em>: <code>kubectl get pods -A --field-selector spec.nodeName=learning-worker</code> lists every Pod on one node. Only some fields are supported.
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="annotations">8. Annotations</h2>
+
+<p><strong>Annotations</strong> are also key/value pairs in metadata, but they are for <em>information</em>, not <em>identification</em>. You <strong>can't select by annotations</strong>, and they can hold large values (even JSON).</p>
+
+<table>
+  <tr><th></th><th>Labels</th><th>Annotations</th></tr>
+  <tr><td>Purpose</td><td>Identify and group objects</td><td>Attach extra information</td></tr>
+  <tr><td>Usable in selectors</td><td>Yes</td><td>No</td></tr>
+  <tr><td>Value size</td><td>Short (≤ 63 chars)</td><td>Large (up to 256 KB in total)</td></tr>
+  <tr><td>Typical readers</td><td>Kubernetes controllers, you</td><td>Tools, other people, controllers that read config from them</td></tr>
+</table>
+
+<p>Examples you've already met or will meet: <code>kubectl.kubernetes.io/last-applied-configuration</code> (kubectl apply), <code>deployment.kubernetes.io/revision</code> (Deployment controller), <code>kubernetes.io/config.mirror</code> (mirror Pods, lesson 1), configuration for ingress controllers, contact details, build or git commit IDs.</p>
+
+<div class="cmd"><pre><code>kubectl annotate deployment web team="platform" ticket="K8S-42"
+kubectl describe deployment web | grep -A4 Annotations
+kubectl annotate deployment web ticket-                 <span class="comment"># a trailing "-" removes it (same for labels)</span></code></pre></div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="owners">9. Owners and garbage collection</h2>
+
+<p>Objects can belong to other objects through <code>metadata.ownerReferences</code>. A Deployment owns ReplicaSets, and a ReplicaSet owns Pods:</p>
+
+<pre class="diagram">Deployment web
+   └── ReplicaSet web-5d8f7c9b4   (owner: Deployment web)
+          ├── Pod web-5d8f7c9b4-abcde   (owner: ReplicaSet web-5d8f7c9b4)
+          ├── Pod web-5d8f7c9b4-fghij
+          └── …</pre>
+
+<div class="cmd"><pre><code>kubectl get replicasets -l app=web
+kubectl get pod -l app=web -o jsonpath='{.items[0].metadata.ownerReferences}{"\n"}'</code></pre></div>
+
+<p>When an owner is deleted, the <strong>garbage collector</strong> (one of the controllers in kube-controller-manager) deletes everything it owns. That's why <code>kubectl delete deployment web</code> removes the ReplicaSet and the Pods as well. This is called <em>cascading deletion</em>.</p>
+
+<p>Notice the split: <em>owner references</em> decide what gets deleted together, while <em>selectors</em> decide which Pods a controller manages. That's why the relabeled Pod in section 7 lost its owner reference: the ReplicaSet released it.</p>
+
+<p>Clean up:</p>
+<div class="cmd"><pre><code>kubectl delete -f lab/02/web.yaml
+kubectl delete -f lab/02/hello-pod.yaml
+kubectl delete -f lab/02/staging-ns.yaml
+kubectl get all</code></pre></div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="kubectl">10. kubectl cheat sheet</h2>
+
+<p>The general shape is <code>kubectl &lt;verb&gt; &lt;resource&gt; [name] [flags]</code>.</p>
+
+<table>
+  <tr><th>Command</th><th>What it does</th></tr>
+  <tr><td><code>get</code></td><td>List objects. <code>-o wide</code>, <code>-o yaml</code>, <code>-o json</code>, <code>-o name</code>, <code>-o jsonpath=…</code>, <code>-o custom-columns=…</code>; <code>-w</code> to watch for changes</td></tr>
+  <tr><td><code>describe</code></td><td>A human-readable summary, including related <strong>events</strong>. The first place to look when something is wrong</td></tr>
+  <tr><td><code>explain</code></td><td>Documentation for any field</td></tr>
+  <tr><td><code>apply -f</code></td><td>Create or update from files (declarative)</td></tr>
+  <tr><td><code>diff -f</code></td><td>Show what <code>apply</code> would change</td></tr>
+  <tr><td><code>create</code> / <code>run</code></td><td>Create imperatively. Use with <code>--dry-run=client -o yaml</code> to generate YAML</td></tr>
+  <tr><td><code>delete</code></td><td>Delete by name, by file (<code>-f</code>) or by label (<code>-l</code>)</td></tr>
+  <tr><td><code>edit</code></td><td>Open the live object in your editor and save it back (another imperative change)</td></tr>
+  <tr><td><code>label</code> / <code>annotate</code></td><td>Add, change (<code>--overwrite</code>) or remove (<code>key-</code>) labels and annotations</td></tr>
+  <tr><td><code>api-resources</code> / <code>api-versions</code></td><td>What kinds and versions the cluster supports</td></tr>
+</table>
+
+<table>
+  <tr><th>Flag</th><th>Meaning</th></tr>
+  <tr><td><code>-n &lt;ns&gt;</code> / <code>-A</code></td><td>One namespace / all namespaces</td></tr>
+  <tr><td><code>-l &lt;selector&gt;</code></td><td>Filter by labels</td></tr>
+  <tr><td><code>-f &lt;file|dir|url&gt;</code></td><td>Use manifests from a file, a directory or a URL</td></tr>
+</table>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="flashcards">11. Flashcards to write in <code>objects_and_api.md</code></h2>
+
+<p>Write the content yourself, using what you saw above. Indented items are sub-headings (<code>##</code>).</p>
+
+<div class="flashcards">
+<ul>
+  <li class="h1"># Kubernetes object
+    <ul>
+      <li>## Definition (record of intent)</li>
+      <li>## Kind vs resource</li>
+    </ul>
+  </li>
+  <li class="h1"># Manifest
+    <ul>
+      <li>## Top-level fields of every object</li>
+      <li>## spec vs status</li>
+      <li>## Fields the system adds to metadata</li>
+    </ul>
+  </li>
+  <li class="h1"># API groups and versions
+    <ul>
+      <li>## Core group vs named groups</li>
+      <li>## Version levels (alpha, beta, stable)</li>
+      <li>## REST path of an object</li>
+    </ul>
+  </li>
+  <li class="h1"># Ways to manage objects
+    <ul>
+      <li>## Imperative commands</li>
+      <li>## Imperative object configuration</li>
+      <li>## Declarative configuration (kubectl apply)</li>
+      <li>## Why not to mix imperative changes with apply</li>
+      <li>## last-applied-configuration annotation</li>
+      <li>## Generating YAML with --dry-run=client</li>
+    </ul>
+  </li>
+  <li class="h1"># Namespace
+    <ul>
+      <li>## Definition and what it provides</li>
+      <li>## Initial namespaces</li>
+      <li>## Namespaced vs cluster-scoped objects</li>
+      <li>## Is a namespace an isolation boundary?</li>
+      <li>## Default namespace of a context</li>
+    </ul>
+  </li>
+  <li class="h1"># Labels
+    <ul>
+      <li>## Definition and purpose</li>
+      <li>## Syntax rules (prefix, name, value)</li>
+      <li>## Recommended labels</li>
+    </ul>
+  </li>
+  <li class="h1"># Selectors
+    <ul>
+      <li>## Equality-based vs set-based</li>
+      <li>## matchLabels vs matchExpressions</li>
+      <li>## How to list the Pods of a Deployment</li>
+      <li>## What happens when you relabel a Pod managed by a ReplicaSet</li>
+      <li>## Field selectors</li>
+    </ul>
+  </li>
+  <li class="h1"># Annotations
+    <ul>
+      <li>## Labels vs annotations</li>
+      <li>## Examples of annotations</li>
+    </ul>
+  </li>
+  <li class="h1"># Owner references and garbage collection
+    <ul>
+      <li>## Deployment → ReplicaSet → Pod ownership</li>
+      <li>## Cascading deletion</li>
+      <li>## Owner references vs selectors</li>
+    </ul>
+  </li>
+  <li class="h1"># kubectl
+    <ul>
+      <li>## get vs describe</li>
+      <li>## kubectl explain</li>
+      <li>## kubectl diff</li>
+    </ul>
+  </li>
+</ul>
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="check">12. Check your understanding</h2>
+
+<p>Try to answer each question before you open it.</p>
+
+<details>
+  <summary>You put a <code>status:</code> section in your manifest and apply it. What happens?</summary>
+  <p>It's ignored. <code>status</code> belongs to the system: controllers and the kubelet write it, through a separate part of the API. The next update from the system overwrites anything there anyway.</p>
+</details>
+
+<details>
+  <summary>Why is a Deployment's <code>apiVersion</code> <code>apps/v1</code> but a Pod's just <code>v1</code>?</summary>
+  <p>Pods belong to the <em>core</em> group, which has no name, so its apiVersion is only the version. Deployments belong to the named group <code>apps</code>. You can also see it in the URLs: <code>/api/v1/…</code> vs <code>/apis/apps/v1/…</code>.</p>
+</details>
+
+<details>
+  <summary>Someone runs <code>kubectl scale deployment web --replicas=10</code>, and later CI runs <code>kubectl apply -f web.yaml</code> with <code>replicas: 3</code>. How many replicas end up running?</summary>
+  <p>3. <code>apply</code> makes the live object match the file, and the manual change is lost. (If an autoscaler should control replicas, the usual practice is to leave <code>replicas</code> out of the file.)</p>
+</details>
+
+<details>
+  <summary>Can two Pods have the same name? Can two Nodes?</summary>
+  <p>Two Pods can, if they're in different namespaces. Two Nodes can't: Nodes are cluster-scoped, so their names must be unique in the whole cluster.</p>
+</details>
+
+<details>
+  <summary>You want to find every object that belongs to team "payments". Label or annotation?</summary>
+  <p>A label (<code>team: payments</code>), because you want to <em>select</em> by it: <code>kubectl get all -A -l team=payments</code>. Annotations can't be used in selectors.</p>
+</details>
+
+<details>
+  <summary>A Deployment manages 3 Pods. You change one Pod's <code>app</code> label. How many Pods are there now, and what happens when you delete the Deployment?</summary>
+  <p>4 Pods: the ReplicaSet created a replacement and released the relabeled one, removing its owner reference. Deleting the Deployment removes the 3 Pods it still owns. The relabeled Pod keeps running, because nothing owns it anymore.</p>
+</details>
+
+<footer>Next: <strong>Lesson 3 — Pods</strong>: the Pod lifecycle, multi-container Pods (sidecars, init containers), restart policies and health checks (probes).</footer>
+
+</main>
+
+<script>
+  document.querySelectorAll('.cmd').forEach(block => {
+    const btn = document.createElement('button');
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', () => {
+      const text = block.querySelector('code').innerText
+        .split('\n').map(l => l.replace(/\s+#.*$/, '')).join('\n').trim();
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy'), 1200);
+      });
+    });
+    block.appendChild(btn);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 — Kubernetes Architecture</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1f2328; --muted: #5c6370; --accent: #326ce5;
+    --card: #ffffff; --border: #e3e1db; --code-bg: #f3f1ec; --note: #eef4ff; --warn: #fff6e5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181d; --fg: #e4e6eb; --muted: #9aa1ad; --accent: #6d9bff;
+      --card: #1e2128; --border: #2f333c; --code-bg: #23262e; --note: #1c2740; --warn: #332a17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.65 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  header .eyebrow { color: var(--accent); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 2.2rem; line-height: 1.2; margin: .2em 0 .3em; }
+  h2 { font-size: 1.45rem; margin: 2.4em 0 .6em; padding-top: .6em; border-top: 1px solid var(--border); }
+  h3 { font-size: 1.1rem; margin: 1.6em 0 .4em; }
+  p.lead { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
+  a { color: var(--accent); }
+  nav.toc { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 22px; margin: 28px 0; }
+  nav.toc ol { margin: 6px 0; padding-left: 20px; }
+  code { font: 0.88em/1.5 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .cmd { position: relative; margin: 14px 0; }
+  .cmd pre {
+    margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto; font: 14px/1.55 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  .cmd pre code { background: none; padding: 0; font-size: inherit; }
+  .cmd button {
+    position: absolute; top: 8px; right: 8px; font-size: 12px; padding: 3px 9px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted); cursor: pointer; opacity: .8;
+  }
+  .cmd button:hover { opacity: 1; color: var(--fg); }
+  .comment { color: var(--muted); }
+  pre.diagram { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  .callout { border-left: 4px solid var(--accent); background: var(--note); padding: 12px 18px; border-radius: 0 8px 8px 0; margin: 18px 0; }
+  .callout.warn { border-color: #d99a1e; background: var(--warn); }
+  .callout strong:first-child { display: block; margin-bottom: 2px; }
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  td:first-child { white-space: nowrap; }
+  .flashcards { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 24px 16px; }
+  .flashcards ul { padding-left: 20px; }
+  .flashcards li { margin: 3px 0; }
+  .flashcards .h1 { font-weight: 600; }
+  details { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; margin: 10px 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details p { margin: .6em 0 .2em; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="eyebrow">Kubernetes · Lesson 1 of 13</div>
+  <h1>Architecture</h1>
+  <p class="lead">What a cluster is made of, what each part does, and how they work together. You'll build a real 3-node cluster on your machine and take it apart.</p>
+</header>
+
+<nav class="toc">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#setup">Set up a local cluster</a></li>
+    <li><a href="#big-picture">The big picture</a></li>
+    <li><a href="#nodes">Nodes and Pods</a></li>
+    <li><a href="#control-plane">What runs in kube-system</a></li>
+    <li><a href="#inside-node">Inside a node: kubelet, runtime, static Pods</a></li>
+    <li><a href="#api">Everything goes through the API server</a></li>
+    <li><a href="#reconcile">Experiment: the reconciliation loop</a></li>
+    <li><a href="#scheduler">Experiment: turn off the scheduler</a></li>
+    <li><a href="#flashcards">Flashcards to write</a></li>
+    <li><a href="#check">Check your understanding</a></li>
+  </ol>
+</nav>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="setup">1. Set up a local cluster</h2>
+
+<p>We'll use <strong>kind</strong> ("Kubernetes IN Docker"). With kind, each Kubernetes <em>node</em> is a Docker container on your machine. No cloud is involved, and you can delete the whole cluster and recreate it in about a minute.</p>
+
+<p>The project folder has two helper files:</p>
+<ul>
+  <li><code>flake.nix</code> (run <code>nix develop</code>) gives you <code>kind</code> and <code>kubectl</code> without installing anything system-wide.</li>
+  <li><code>lab/kind-cluster.yaml</code> defines a cluster named <code>learning</code> with 1 control-plane node and 2 worker nodes.</li>
+</ul>
+
+<div class="cmd"><pre><code>cd ~/workspace/learning-kubernetes
+nix develop                                 <span class="comment"># first time downloads kind + kubectl</span>
+kind create cluster --config lab/kind-cluster.yaml
+kubectl cluster-info</code></pre></div>
+
+<div class="callout">
+  <strong>Useful to know</strong>
+  <code>kind delete cluster --name learning</code> removes everything. Recreate it with the same <code>create</code> command whenever you want a clean slate. Breaking things is part of learning here.
+</div>
+
+<h3 id="kubeconfig">How does kubectl know which cluster to talk to?</h3>
+
+<p><code>kubectl</code> reads a <strong>kubeconfig</strong> file: the path in the <code>$KUBECONFIG</code> environment variable or, if that's not set, <code>~/.kube/config</code>. A kubeconfig has three lists:</p>
+<ul>
+  <li><strong>clusters</strong>: the API server's address and the CA certificate used to check that the server is genuine.</li>
+  <li><strong>users</strong>: your credentials. In kind this is a client certificate and key. In the cloud it's often a token or a helper command.</li>
+  <li><strong>contexts</strong>: pairs of <em>cluster + user</em> (+ an optional default namespace), each with a name.</li>
+</ul>
+<p>The file also has a <code>current-context</code> that says which context kubectl uses. When you ran <code>kind create cluster</code>, kind added a cluster, a user and a context called <code>kind-learning</code> to your kubeconfig, and made it the current context.</p>
+
+<div class="cmd"><pre><code>echo "$KUBECONFIG"                           <span class="comment"># empty means ~/.kube/config is used</span>
+kubectl config current-context              <span class="comment"># kind-learning</span>
+kubectl config view --minify                <span class="comment"># the part of the kubeconfig in use (secrets hidden)</span>
+docker port learning-control-plane          <span class="comment"># 6443/tcp -&gt; 127.0.0.1:NNNNN</span></code></pre></div>
+
+<p>The <code>server:</code> line is <code>https://127.0.0.1:NNNNN</code>. Docker forwards that host port to port <code>6443</code> inside the control-plane container, which is where kube-apiserver listens. Other setups work the same way, only the address and credentials change. For example, <code>gcloud container clusters get-credentials</code> or <code>aws eks update-kubeconfig</code> write a new context into the same file. Switching between several clusters and contexts is covered in lesson 12 (cluster administration).</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="big-picture">2. The big picture</h2>
+
+<p>A cluster has two parts: a <strong>control plane</strong> that decides and remembers, and <strong>worker nodes</strong> that run your containers.</p>
+
+<pre class="diagram">┌─────────────────── Control plane (the "brain") ───────────────────┐
+│                                                                    │
+│   kube-scheduler     kube-controller-manager                       │
+│          │                    │                                    │
+│          └──────► kube-apiserver ◄──────► etcd (all cluster state) │
+│                        ▲                                           │
+└────────────────────────┼───────────────────────────────────────────┘
+           ┌─────────────┴────────────── only the API server is talked to
+┌──────────┴──── Worker node ────┐   ┌─────── Worker node ─────────┐
+│ kubelet ──► container runtime  │   │ kubelet ──► container runtime│
+│ kube-proxy                     │   │ kube-proxy                   │
+│ [ pod ] [ pod ] [ pod ]        │   │ [ pod ] [ pod ]              │
+└────────────────────────────────┘   └──────────────────────────────┘</pre>
+
+<div class="callout">
+  <strong>The core idea: desired state + reconciliation</strong>
+  You never tell Kubernetes "do X." You tell it "this is how the world should look" (the <em>desired state</em>, saved in etcd). Then <em>controllers</em> keep comparing that with <em>what actually exists</em> and act to remove any difference: observe → compare → act, forever. This is the <strong>reconciliation loop</strong>, and almost everything else in Kubernetes follows from it.
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="nodes">3. Nodes and Pods</h2>
+
+<h3 id="what-is-node">What is a node?</h3>
+
+<p>A <strong>node</strong> is a machine that runs a <strong>kubelet</strong> and a <strong>container runtime</strong> (and usually kube-proxy), and that has registered itself with the API server. Kubernetes doesn't care what kind of machine it is. If it runs a kubelet that can reach the API server, it's a node.</p>
+
+<p>The word means two things, and it helps to keep them apart:</p>
+<ul>
+  <li>the <strong>machine</strong> itself, where processes actually run;</li>
+  <li>the <strong>Node object</strong> in the API, which the kubelet creates and keeps updating with the node's capacity (CPU, memory), its health ("conditions") and its versions. <code>kubectl get nodes</code> lists these objects.</li>
+</ul>
+
+<div class="cmd"><pre><code>kubectl get nodes -o wide
+kubectl describe node learning-worker       <span class="comment"># Capacity, Conditions, System Info, Non-terminated Pods</span>
+docker ps                                   <span class="comment"># in kind the "machines" are containers</span></code></pre></div>
+
+<p>You should see <code>learning-control-plane</code>, <code>learning-worker</code> and <code>learning-worker2</code>. Look at the <code>ROLES</code> and <code>CONTAINER-RUNTIME</code> columns.</p>
+
+<p>What a node is made of depends on the setup:</p>
+<table>
+  <tr><th>Setup</th><th>What a node is</th></tr>
+  <tr><td>kind, k3d</td><td>A <strong>Docker container</strong> on your machine, running systemd, the kubelet and containerd inside it. Cheap and disposable, but every node shares one machine.</td></tr>
+  <tr><td>minikube</td><td>A local <strong>VM</strong> or container. Often there's only one node, which is both control plane and worker.</td></tr>
+  <tr><td>Self-managed (kubeadm, k3s…)</td><td><strong>Physical servers or VMs</strong> you install and look after yourself, on-premises or in the cloud.</td></tr>
+  <tr><td>Managed cloud (GKE, EKS, AKS)</td><td><strong>Cloud VMs</strong> grouped into "node pools" that the provider creates for you. The control plane is <em>hidden</em>: it runs on the provider's own machines, so <code>kubectl get nodes</code> shows only workers.</td></tr>
+  <tr><td>Virtual nodes (virtual-kubelet: AWS Fargate, Azure ACI)</td><td>Not a real machine. A program that <em>pretends</em> to be a kubelet and runs each Pod on a separate cloud service.</td></tr>
+</table>
+
+<p>In kind (and kubeadm) the control-plane node is also a normal node, with a kubelet of its own. That's how the control-plane Pods run there. It has a <em>taint</em> that keeps ordinary Pods off it. Taints are covered in lesson 8 (scheduling).</p>
+
+<h3 id="what-is-pod">What is a Pod?</h3>
+
+<p>A <strong>Pod</strong> is the smallest unit Kubernetes runs. You never run a bare container, you always run a Pod. A Pod is <strong>one or more containers</strong> that:</p>
+<ul>
+  <li>are always placed on the <strong>same node</strong> and start and stop together;</li>
+  <li>share <strong>one network identity</strong>: one IP address and one set of ports, and they can reach each other on <code>localhost</code>;</li>
+  <li>can share <strong>volumes</strong> (directories).</li>
+</ul>
+<p>Most Pods have one container. Here too there's a <em>Pod object</em> in the API (the description you asked for, stored in etcd) and the <em>running containers</em> on a node.</p>
+
+<p><strong>How the node creates a Pod:</strong> the kubelet asks the container runtime, through the CRI, for a <strong>pod sandbox</strong>. With containerd and CRI-O, the sandbox is a tiny <code>pause</code> container that does nothing except hold the Pod's Linux <em>namespaces</em> (network, IPC) open. Then the app containers are started and joined to those namespaces, and that's how they share an IP. A Pod is basically ordinary Linux processes plus kernel isolation features (namespaces and cgroups).</p>
+
+<pre class="diagram">your computer (Docker)
+└── container "learning-worker"            ← the node
+    ├── kubelet, containerd                ← node components
+    └── Pod web-xxxx                       ← created by containerd
+        ├── pause      (holds the network namespace → the Pod's IP)
+        └── nginx      (joins pause's namespaces)</pre>
+
+<div class="cmd"><pre><code>docker exec learning-worker crictl pods     <span class="comment"># pod sandboxes on this node</span>
+docker exec learning-worker crictl ps       <span class="comment"># the app containers inside them</span>
+pgrep -a pause                              <span class="comment"># run on your host: every Pod's pause process is a normal Linux process on your kernel</span></code></pre></div>
+
+<p>Other setups:</p>
+<ul>
+  <li><strong>VMs and bare metal:</strong> the same mechanism (containerd or CRI-O, pause container, namespaces), just without the outer Docker layer.</li>
+  <li><strong>Sandboxed runtimes</strong> (gVisor, Kata Containers): for stronger isolation, each Pod gets its own lightweight VM or user-space kernel. You choose this per Pod with a <em>RuntimeClass</em>.</li>
+  <li><strong>Virtual nodes / Fargate:</strong> each Pod runs as a separate micro-VM managed by the cloud provider.</li>
+</ul>
+<p>Kubernetes doesn't care which one is used, as long as the runtime follows the CRI. Lesson 3 (Pods) covers multi-container Pods, the Pod lifecycle and health checks.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="control-plane">4. What runs in <code>kube-system</code></h2>
+
+<p>The cluster's own components run as Pods in the <code>kube-system</code> namespace. (For now, think of a namespace as a folder that groups objects. Namespaces are covered in lesson 2.) Being in <code>kube-system</code> does <em>not</em> make something part of the control plane. This namespace has three kinds of Pods.</p>
+
+<div class="cmd"><pre><code>kubectl get pods -n kube-system -o wide</code></pre></div>
+
+<p>Match each Pod to its component, and check the <code>NODE</code> column to see where each one runs:</p>
+
+<h3>Control plane: decides for the whole cluster (only on the control-plane node)</h3>
+<table>
+  <tr><th>Pod</th><th>Component</th><th>What it does</th></tr>
+  <tr><td><code>kube-apiserver-…</code></td><td>API server</td><td>The only way into the cluster. It authenticates and validates every request and is the <em>only</em> component that reads/writes etcd. Every other component talks to it, never directly to each other.</td></tr>
+  <tr><td><code>etcd-…</code></td><td>etcd</td><td>A consistent, distributed key-value store. It's the only place cluster state is stored.</td></tr>
+  <tr><td><code>kube-scheduler-…</code></td><td>Scheduler</td><td>Finds Pods with no node assigned and picks one for each. It doesn't start anything itself.</td></tr>
+  <tr><td><code>kube-controller-manager-…</code></td><td>Controller manager</td><td>A single process running many controllers (ReplicaSet, Deployment, Node, Job…), each one a reconciliation loop.</td></tr>
+</table>
+
+<div class="callout">
+  <strong>Missing here: the cloud-controller-manager</strong>
+  In a cloud cluster, a <em>cloud-controller-manager</em> talks to the provider's API to create load balancers, check whether VMs still exist, and so on. It's also part of the control plane. kind has no cloud, so it doesn't have one.
+</div>
+
+<h3>Node component: works on its own node (one Pod per node)</h3>
+<table>
+  <tr><th>Pod</th><th>Component</th><th>What it does</th></tr>
+  <tr><td><code>kube-proxy-…</code></td><td>kube-proxy</td><td>Runs on every node. It programs that node's network rules so that traffic to a Service reaches its Pods. It decides nothing for the cluster; it only applies the Services and endpoints it reads from the API server. It runs as a Pod only for convenience, managed by a DaemonSet.</td></tr>
+</table>
+
+<p>The other node components, the <strong>kubelet</strong> and the <strong>container runtime</strong>, aren't in this list because they aren't Pods. They're regular processes on each node.</p>
+
+<h3>Add-ons: optional extras installed on top</h3>
+<table>
+  <tr><th>Pod</th><th>Component</th><th>What it does</th></tr>
+  <tr><td><code>coredns-…</code></td><td>DNS</td><td>Gives Services DNS names inside the cluster.</td></tr>
+  <tr><td><code>kindnet-…</code></td><td>CNI plugin</td><td>Gives Pods IP addresses and connects them across nodes.</td></tr>
+</table>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="inside-node">5. Inside a node: kubelet, runtime, static Pods</h2>
+
+<p>Open a shell inside the control-plane "machine":</p>
+
+<div class="cmd"><pre><code>docker exec -it learning-control-plane bash
+
+systemctl status kubelet          <span class="comment"># kubelet: the node agent, a systemd service</span>
+ls /etc/kubernetes/manifests/     <span class="comment"># YAML files for the control-plane pods</span>
+crictl ps                         <span class="comment"># containers that containerd is running</span>
+exit</code></pre></div>
+
+<ul>
+  <li><strong>kubelet</strong> is the agent on every node. It watches the API server for Pods assigned to <em>its</em> node, tells the container runtime to start them, runs their health checks, and reports their status back.</li>
+  <li><strong>The container runtime</strong> (here <em>containerd</em>) is what actually runs containers. The kubelet talks to it through a standard interface called the <strong>CRI</strong> (Container Runtime Interface). <code>crictl</code> is a debugging tool that uses the CRI.</li>
+  <li><strong>Static Pods:</strong> the files in <code>/etc/kubernetes/manifests/</code> are Pods the kubelet runs <em>directly from disk</em>, with no API server involved. That solves the chicken-and-egg problem: the API server itself has to start somehow, so the kubelet starts it from a file.</li>
+</ul>
+
+<h3 id="who-watches">Who watches the manifests directory?</h3>
+
+<p>The <strong>kubelet</strong> does. No separate process is involved. The directory is set by <code>staticPodPath</code> in the kubelet's configuration file. The kubelet watches that directory for changes and also rescans it every 20 seconds (<code>fileCheckFrequency</code>):</p>
+<ul>
+  <li>a file is <strong>added</strong> → the kubelet starts that Pod;</li>
+  <li>a file is <strong>changed</strong> → the kubelet restarts the Pod with the new spec;</li>
+  <li>a file is <strong>removed</strong> → the kubelet stops and deletes that Pod.</li>
+</ul>
+
+<div class="cmd"><pre><code>docker exec learning-control-plane grep -i staticPod /var/lib/kubelet/config.yaml</code></pre></div>
+
+<p><strong>Mirror Pods:</strong> how does <code>kubectl</code> see static Pods if the API server didn't create them? For each static Pod, the kubelet creates a read-only <em>mirror Pod</em> object in the API, with the node name added to its name (e.g. <code>kube-scheduler-learning-control-plane</code>). Deleting a mirror Pod with <code>kubectl delete</code> doesn't stop the static Pod. The kubelet just creates the mirror again. The only way to stop it is to remove the file.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="api">6. Everything goes through the API server</h2>
+
+<p><code>kubectl</code> is only an HTTP client for the API server's REST API. Turn on verbose output to see the HTTP requests:</p>
+
+<div class="cmd"><pre><code>kubectl get nodes -v=6
+kubectl get --raw /api/v1/namespaces | head -c 400; echo</code></pre></div>
+
+<p>Now look directly at etcd, where the API server stores everything:</p>
+
+<div class="cmd"><pre><code>kubectl -n kube-system exec etcd-learning-control-plane -- etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key \
+  get /registry --prefix --keys-only | grep -v '^$' | head -30</code></pre></div>
+
+<p>Every object (Pods, nodes, namespaces, secrets…) is stored as a key under <code>/registry/…</code>. Lose etcd without a backup and you lose the cluster. That's why <em>etcd backup and restore</em> comes up again in the cluster-administration lesson.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="reconcile">7. Experiment: the reconciliation loop</h2>
+
+<div class="cmd"><pre><code>kubectl create deployment web --image=nginx --replicas=3
+kubectl get pods -o wide                    <span class="comment"># note the NODE column: the scheduler spread them out</span>
+kubectl delete pod &lt;one-of-the-web-pods&gt;
+kubectl get pods                            <span class="comment"># a new one with a different name has already replaced it</span></code></pre></div>
+
+<p>You deleted a Pod, but the desired state ("3 replicas") is still stored in etcd. A controller in the controller-manager (the ReplicaSet controller) saw <em>actual 2 ≠ desired 3</em> and created a new Pod. Deployments are covered properly in lesson 4.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="scheduler">8. Experiment: turn off the scheduler</h2>
+
+<p>The scheduler is a static Pod, so moving its manifest out of the folder makes the kubelet stop it:</p>
+
+<div class="cmd"><pre><code>docker exec learning-control-plane mv /etc/kubernetes/manifests/kube-scheduler.yaml /tmp/
+sleep 20
+kubectl get pods -n kube-system | grep scheduler      <span class="comment"># gone</span>
+docker exec learning-control-plane journalctl -u kubelet --since "-2min" | grep -i scheduler   <span class="comment"># the kubelet stopping it</span>
+
+kubectl run lonely --image=nginx
+kubectl get pod lonely -o wide                        <span class="comment"># Pending, NODE &lt;none&gt;</span>
+
+docker exec learning-control-plane mv /tmp/kube-scheduler.yaml /etc/kubernetes/manifests/
+sleep 20
+kubectl get pod lonely -o wide                        <span class="comment"># Running, on a worker</span></code></pre></div>
+
+<p>This shows how the work is split when a Pod is created:</p>
+<ol>
+  <li><code>kubectl</code> → <strong>API server</strong>, which validates the Pod and stores it in <strong>etcd</strong>.</li>
+  <li><strong>Scheduler</strong> sees a Pod with no node and assigns one. <em>(This is the step that was missing.)</em></li>
+  <li><strong>kubelet</strong> on that node sees the Pod and tells the <strong>container runtime</strong> to start it.</li>
+  <li>kubelet reports the status back to the API server.</li>
+</ol>
+
+<p>Clean up:</p>
+<div class="cmd"><pre><code>kubectl delete deployment web
+kubectl delete pod lonely</code></pre></div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="flashcards">9. Flashcards to write in <code>architecture.md</code></h2>
+
+<p>Write the content for each one yourself, using what you saw above. Indented items are sub-headings (<code>##</code>), so they become cards titled like "Control plane components: etcd".</p>
+
+<div class="flashcards">
+<ul>
+  <li class="h1"># Kubernetes cluster</li>
+  <li class="h1"># Desired state and reconciliation loop</li>
+  <li class="h1"># Control plane components
+    <ul>
+      <li>## kube-apiserver</li>
+      <li>## etcd</li>
+      <li>## kube-scheduler</li>
+      <li>## kube-controller-manager</li>
+      <li>## cloud-controller-manager</li>
+    </ul>
+  </li>
+  <li class="h1"># Node components
+    <ul>
+      <li>## kubelet</li>
+      <li>## kube-proxy</li>
+      <li>## Container runtime and CRI</li>
+    </ul>
+  </li>
+  <li class="h1"># Node
+    <ul>
+      <li>## Node machine vs Node object</li>
+      <li>## What a node is in kind, managed cloud, and bare metal / VMs</li>
+      <li>## Virtual node (virtual-kubelet)</li>
+    </ul>
+  </li>
+  <li class="h1"># Pod
+    <ul>
+      <li>## What containers in a Pod share</li>
+      <li>## Pod sandbox and pause container</li>
+      <li>## Sandboxed runtimes (gVisor, Kata) and RuntimeClass</li>
+    </ul>
+  </li>
+  <li class="h1"># Cluster add-ons (DNS, CNI)</li>
+  <li class="h1"># Static Pod
+    <ul>
+      <li>## Who watches the static Pod directory (staticPodPath)</li>
+      <li>## Mirror Pod</li>
+    </ul>
+  </li>
+  <li class="h1"># kubeconfig
+    <ul>
+      <li>## Clusters, users and contexts</li>
+      <li>## How kubectl finds the kubeconfig file</li>
+      <li>## How kubectl reaches the kind API server</li>
+    </ul>
+  </li>
+  <li class="h1"># Steps when a Pod is created</li>
+  <li class="h1"># What happens to Pods if the scheduler is down?</li>
+  <li class="h1"># What happens if etcd is lost?</li>
+</ul>
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="check">10. Check your understanding</h2>
+
+<p>Try to answer each question before you open it.</p>
+
+<details>
+  <summary>Why can't the kubelet get the control-plane Pods from the API server?</summary>
+  <p>Because the API server is one of those Pods. Something has to start it before it exists, so the kubelet reads static Pod manifests from disk instead.</p>
+</details>
+
+<details>
+  <summary>You run <code>kubectl delete pod kube-scheduler-learning-control-plane -n kube-system</code>. What happens?</summary>
+  <p>Almost nothing. That's a mirror Pod. The kubelet keeps the static Pod running and creates the mirror object again. To really stop it, you have to remove the manifest file on the node.</p>
+</details>
+
+<details>
+  <summary>Two containers in the same Pod: how can one reach the other's port 8080?</summary>
+  <p>On <code>localhost:8080</code>. They share the network namespace held by the pause container, so they have the same IP address and the same set of ports.</p>
+</details>
+
+<details>
+  <summary>In a managed GKE/EKS cluster, why doesn't <code>kubectl get nodes</code> show a control-plane node?</summary>
+  <p>The provider runs the control plane on its own machines, outside your account. You only see the worker nodes, where a kubelet registered with the API server.</p>
+</details>
+
+<details>
+  <summary>In experiment 7, which component recreated the deleted Pod?</summary>
+  <p>A controller (the ReplicaSet controller in kube-controller-manager) created the new Pod <em>object</em>. Then the scheduler assigned it a node, and the kubelet on that node started its container. Three components took part, each doing one job.</p>
+</details>
+
+<details>
+  <summary>Can the scheduler talk to etcd directly?</summary>
+  <p>No. Only the API server talks to etcd. Every other component reads and writes state through the API server.</p>
+</details>
+
+<details>
+  <summary>If the whole control plane goes down, do running Pods stop?</summary>
+  <p>No. The kubelets and container runtimes keep the existing containers running. But nothing new can be scheduled, failed Pods won't be replaced on other nodes, and <code>kubectl</code> stops working.</p>
+</details>
+
+<footer>Next: <strong>Lesson 2 — Objects and the API</strong>: YAML manifests, labels and selectors, namespaces, and <code>kubectl</code> in more depth.</footer>
+
+</main>
+
+<script>
+  document.querySelectorAll('.cmd').forEach(block => {
+    const btn = document.createElement('button');
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', () => {
+      const text = block.querySelector('code').innerText
+        .split('\n').map(l => l.replace(/\s+#.*$/, '')).join('\n').trim();
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy'), 1200);
+      });
+    });
+    block.appendChild(btn);
+  });
+</script>
+</body>
+</html>
